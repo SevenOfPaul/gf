@@ -1,1 +1,0 @@
-{"version":3,"file":"static/js/async/page.9e541a84e5.js","sources":["../../../../src/routes/page.tsx"],"sourcesContent":["import { Navigate } from '@modern-js/runtime/router';\n\nconst Index = () => <Navigate to=\"/dish\" replace />;\n\nexport default Index;\n"],"names":["Navigate"],"mappings":"wHAIA,WAFc,IAAM,UAACA,EAAAA,EAAQA,CAAAA,CAAC,GAAG,QAAQ,QAAO,E"}

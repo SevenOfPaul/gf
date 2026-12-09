@@ -1,10 +1,9 @@
+'use client';
+
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
-import { Outlet, useLocation, useNavigate } from '@modern-js/runtime/router';
+import { usePathname, useRouter } from 'next/navigation';
 import { Nav } from '@douyinfe/semi-ui';
-import '@douyinfe/semi-ui/dist/css/semi.min.css';
-import './index.css';
-import './layout.scss';
 
 const SIDEBAR_WIDTH = 236;
 const SIDEBAR_COLLAPSED_WIDTH = 68;
@@ -63,9 +62,9 @@ const NAV_ENTRIES: NavEntry[] = [
   },
 ];
 
-export default function Layout() {
-  const navigate = useNavigate();
-  const location = useLocation();
+const AppShell = ({ children }: { children: ReactNode }) => {
+  const router = useRouter();
+  const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
@@ -79,7 +78,7 @@ export default function Layout() {
   const sidebarWidth = collapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_WIDTH;
 
   const selectedKeys = NAV_ENTRIES.filter((entry) =>
-    location.pathname.startsWith(entry.itemKey),
+    (pathname ?? '').startsWith(entry.itemKey),
   ).map((entry) => entry.itemKey);
 
   return (
@@ -95,7 +94,7 @@ export default function Layout() {
           isCollapsed={collapsed}
           selectedKeys={selectedKeys}
           onSelect={({ itemKey }) => {
-            if (itemKey) navigate(String(itemKey));
+            if (itemKey) router.push(String(itemKey));
           }}
           header={{
             logo: (
@@ -126,8 +125,10 @@ export default function Layout() {
         className="min-w-0 flex-1 px-8 pt-8 pb-12 transition-[margin] duration-200 max-[900px]:px-4"
         style={{ marginLeft: sidebarWidth }}
       >
-        <Outlet />
+        {children}
       </main>
     </div>
   );
-}
+};
+
+export default AppShell;

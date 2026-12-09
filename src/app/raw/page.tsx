@@ -1,5 +1,6 @@
+'use client';
+
 import { useCallback, useEffect, useState } from 'react';
-import { Helmet } from '@modern-js/runtime/head';
 import {
   Button,
   Input,
@@ -189,10 +190,6 @@ const RawPage = () => {
 
   return (
     <div className="flex flex-col gap-6">
-      <Helmet>
-        <title>原料管理</title>
-      </Helmet>
-
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <Typography.Title

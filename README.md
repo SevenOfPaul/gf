@@ -1,31 +1,29 @@
-# Modern.js App
+# 餐饮管理后台
 
-## Setup
+Next.js 16（App Router）+ React 19 + Semi UI + Tailwind CSS v4 + Supabase。
 
-Install the dependencies:
+## 安装
 
 ```bash
 pnpm install
 ```
 
-## Get Started
-
-Start the development server:
+## 开发
 
 ```bash
-pnpm dev
+pnpm dev          # http://localhost:8080
 ```
 
-Build the app for production:
+## 构建与运行
 
 ```bash
-pnpm build
+pnpm build        # 产物在 .next/
+pnpm start        # 以生产模式启动，端口 8080
 ```
 
-Preview the production build locally:
+## 目录
 
-```bash
-pnpm serve
-```
-
-For more information, see the [Modern.js documentation](https://modernjs.dev/en).
+- `src/app` — 路由（`/dish` 菜品管理、`/raw` 原料管理、`/misc` 杂项管理）
+- `src/components` — 通用组件
+- `src/lib` — Supabase 客户端与各表的数据访问
+- `supabase-*.sql` — 需要在 Supabase SQL Editor 执行的结构/权限脚本

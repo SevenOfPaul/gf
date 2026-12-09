@@ -1,39 +1,32 @@
 {
   "name": "gf",
   "version": "0.1.0",
+  "private": true,
   "scripts": {
-    "dev": "modern dev",
-    "build": "modern build",
-    "serve": "modern serve",
-    "prepare": "rs hooks",
-    "check": "rs check",
-    "lint": "rs lint",
-    "format": "rs fmt"
+    "dev": "next dev -p 8080",
+    "build": "next build",
+    "start": "next start -p 8080",
+    "typecheck": "tsc --noEmit"
   },
   "engines": {
     "node": "^22.18.0 || >=24.3.0"
   },
   "dependencies": {
     "@douyinfe/semi-ui": "^2.105.2",
-    "@modern-js/runtime": "3.15.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
     "@tailwindcss/postcss": "^4.3.5",
-    "install": "^0.13.0",
+    "next": "^16.5.1",
     "postcss": "^8.5.34",
     "react": "^19.2.3",
     "react-dom": "^19.2.0",
     "sass": "^1.108.2",
-    "tailwind": "^4.0.0",
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
-    "@modern-js/app-tools": "3.15.0",
-    "@modern-js/tsconfig": "3.15.0",
     "@types/node": "^20",
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
-    "rstack": "0.8.2",
     "typescript": "~5.7.3"
   }
 }
