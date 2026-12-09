@@ -1,4 +1,10 @@
 import { createClient } from './supabase/client';
+import {
+  resolveRange,
+  sanitizeKeyword,
+  type PageQuery,
+  type PageResult,
+} from './pagination';
 
 /**
  * 原料主表 raw 的实际字段：
@@ -33,14 +39,23 @@ const normalize = (row: Record<string, unknown>): RawRow => ({
   updated_at: row.updated_at as string | undefined,
 });
 
-/** 原料列表 */
-export async function listRawRows(): Promise<RawRow[]> {
-  const { data, error } = await table()
-    .select(COLUMNS)
+/** 原料列表（按名称升序分页，支持关键字搜索） */
+export async function listRawRows(
+  query: PageQuery = {},
+): Promise<PageResult<RawRow>> {
+  const { from, to } = resolveRange(query);
+  const keyword = sanitizeKeyword(query.search);
+
+  let request = table()
+    .select(COLUMNS, { count: 'exact' })
     .order('name', { ascending: true });
 
+  if (keyword) request = request.ilike('name', `%${keyword}%`);
+
+  const { data, error, count } = await request.range(from, to);
+
   if (error) throw new Error(`读取原料失败：${error.message}`);
-  return (data ?? []).map(normalize);
+  return { rows: (data ?? []).map(normalize), total: count ?? 0 };
 }
 
 /** 原料名称是否重复（excludeId 用于编辑时排除自身） */

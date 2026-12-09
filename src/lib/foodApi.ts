@@ -1,4 +1,10 @@
 import { createClient } from './supabase/client';
+import {
+  resolveRange,
+  sanitizeKeyword,
+  type PageQuery,
+  type PageResult,
+} from './pagination';
 
 /**
  * `food` 表当前实际字段（严格按库结构，未做任何假设）：
@@ -37,13 +43,52 @@ const normalize = (row: Record<string, unknown>): FoodRecord => ({
   updated_at: row.updated_at as string | undefined,
 });
 
-export async function listFoods(): Promise<FoodRecord[]> {
-  const { data, error } = await table()
-    .select(FOOD_COLUMNS)
+export interface FoodQuery extends PageQuery {
+  /** 分类 id，不传表示全部 */
+  type?: string | null;
+}
+
+export async function listFoods(
+  query: FoodQuery = {},
+): Promise<PageResult<FoodRecord>> {
+  const { from, to } = resolveRange(query);
+  const keyword = sanitizeKeyword(query.search);
+
+  let request = table()
+    .select(FOOD_COLUMNS, { count: 'exact' })
     .order('created_at', { ascending: false });
 
+  // 名称或备注命中即可，交给 PostgREST 在数据库侧过滤，分页才不会错位
+  if (keyword) {
+    request = request.or(
+      `name.ilike.*${keyword}*,remark.ilike.*${keyword}*`,
+    );
+  }
+  if (query.type) {
+    request = request.eq('type', query.type);
+  }
+
+  const { data, error, count } = await request.range(from, to);
+
   if (error) throw new Error(`读取菜品失败：${error.message}`);
-  return (data ?? []).map(normalize);
+  return { rows: (data ?? []).map(normalize), total: count ?? 0 };
+}
+
+/**
+ * 每个分类下有多少道菜品（分类页展示用）。
+ * 只取 type 一列，一次请求拿全，避免 N 次 count。
+ */
+export async function countFoodsByType(): Promise<Map<string, number>> {
+  const { data, error } = await table().select('type').not('type', 'is', null);
+
+  if (error) throw new Error(`统计分类菜品数失败：${error.message}`);
+
+  const counter = new Map<string, number>();
+  (data ?? []).forEach((row) => {
+    const id = row.type as string | null;
+    if (id) counter.set(id, (counter.get(id) ?? 0) + 1);
+  });
+  return counter;
 }
 
 export async function createFood(input: FoodInput): Promise<FoodRecord> {

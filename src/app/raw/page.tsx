@@ -22,6 +22,8 @@ import {
   type RawRow,
 } from '../../lib/rawApi';
 import { getPicUrls } from '../../lib/picApi';
+import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '../../lib/pagination';
+import { useDebounced } from '../../lib/hooks';
 import ImagePicker from '../../components/ImagePicker';
 
 const EMPTY_FORM: RawInput = { name: '', pic: null };
@@ -31,6 +33,11 @@ const formatTime = (value?: string) =>
 
 const RawPage = () => {
   const [records, setRecords] = useState<RawRow[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [total, setTotal] = useState(0);
+  const [keyword, setKeyword] = useState('');
+  const debouncedKeyword = useDebounced(keyword, 300);
   const [picUrls, setPicUrls] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(false);
   const [formVisible, setFormVisible] = useState(false);
@@ -41,8 +48,13 @@ const RawPage = () => {
   const loadList = useCallback(async () => {
     setLoading(true);
     try {
-      const rows = await listRawRows();
+      const { rows, total: count } = await listRawRows({
+        page,
+        pageSize,
+        search: debouncedKeyword,
+      });
       setRecords(rows);
+      setTotal(count);
 
       const ids = rows
         .map((row) => row.pic)
@@ -53,7 +65,7 @@ const RawPage = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page, pageSize, debouncedKeyword]);
 
   useEffect(() => {
     void loadList();
@@ -114,7 +126,12 @@ const RawPage = () => {
 
       await deleteRawRow(record.id);
       Toast.success('已删除');
-      await loadList();
+      // 删完当前页最后一条时回退一页，避免停在空页
+      if (records.length === 1 && page > 1) {
+        setPage(page - 1);
+      } else {
+        await loadList();
+      }
     } catch (error) {
       Toast.error(error instanceof Error ? error.message : '删除失败');
     }
@@ -199,17 +216,46 @@ const RawPage = () => {
             原料管理
           </Typography.Title>
           <div className="mt-1.5 text-[13px] text-slate-500">
-            共 {records.length} 种原料，菜品的新增/编辑表单里可直接选用。
+            {debouncedKeyword
+              ? `筛选到 ${total} 种原料。`
+              : `共 ${total} 种原料，菜品的新增/编辑表单里可直接选用。`}
           </div>
         </div>
-        <Button
-          theme="solid"
-          type="primary"
-          style={{ height: 38, borderRadius: 14, paddingInline: 18 }}
-          onClick={openCreate}
-        >
-          新增原料
-        </Button>
+        <div className="flex items-center gap-2.5">
+          <Input
+            showClear
+            value={keyword}
+            placeholder="搜索原料名称"
+            style={{ width: 240, height: 38, borderRadius: 14 }}
+            onChange={(value) => {
+              setKeyword(value);
+              setPage(1);
+            }}
+            prefix={
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                className="text-slate-400"
+              >
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.2-3.2" />
+              </svg>
+            }
+          />
+          <Button
+            theme="solid"
+            type="primary"
+            style={{ height: 38, borderRadius: 14, paddingInline: 18 }}
+            onClick={openCreate}
+          >
+            新增原料
+          </Button>
+        </div>
       </header>
 
       <section className="overflow-hidden rounded-3xl border border-solid border-slate-200/80 bg-white p-2 shadow-sm shadow-slate-200/60">
@@ -219,7 +265,18 @@ const RawPage = () => {
           rowKey="id"
           size="middle"
           loading={loading}
-          pagination={false}
+          pagination={{
+            currentPage: page,
+            pageSize,
+            total,
+            showSizeChanger: true,
+            pageSizeOpts: PAGE_SIZE_OPTIONS,
+            onPageChange: (nextPage: number) => setPage(nextPage),
+            onPageSizeChange: (nextSize: number) => {
+              setPageSize(nextSize);
+              setPage(1);
+            },
+          }}
           empty="暂无原料，点击右上角新增"
         />
       </section>

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Nav } from '@douyinfe/semi-ui';
+import { useDictStore } from '../store/dictStore';
 
 const SIDEBAR_WIDTH = 236;
 const SIDEBAR_COLLAPSED_WIDTH = 68;
@@ -66,6 +67,7 @@ const AppShell = ({ children }: { children: ReactNode }) => {
   const router = useRouter();
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+  const startAutoSync = useDictStore((state) => state.startAutoSync);
 
   useEffect(() => {
     const query = window.matchMedia('(max-width: 900px)');
@@ -74,6 +76,9 @@ const AppShell = ({ children }: { children: ReactNode }) => {
     query.addEventListener('change', apply);
     return () => query.removeEventListener('change', apply);
   }, []);
+
+  /** 分类 / 单位每半小时自动从云端拉一次 */
+  useEffect(() => startAutoSync(), [startAutoSync]);
 
   const sidebarWidth = collapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_WIDTH;
 

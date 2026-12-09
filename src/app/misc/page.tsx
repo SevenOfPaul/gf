@@ -12,19 +12,12 @@ import {
   Toast,
   Typography,
 } from '@douyinfe/semi-ui';
-import {
-  createRecord,
-  deleteRecord,
-  isDuplicateName,
-  listRecords,
-  updateRecord,
-  type MiscRecord,
-  type MiscRecordInput,
-  type MiscTable,
-} from '../../lib/miscApi';
+import { countFoodsByType } from '../../lib/foodApi';
+import { useMounted } from '../../lib/hooks';
+import { useDictStore, type DictItem } from '../../store/dictStore';
 
 interface ResourceConfig {
-  key: MiscTable;
+  key: 'type' | 'unit';
   title: string;
   badge: string;
   description: string;
@@ -54,114 +47,102 @@ const RESOURCES: ResourceConfig[] = [
   },
 ];
 
-const EMPTY_FORM: MiscRecordInput = { name: '' };
-
-const formatTime = (value?: string) =>
-  value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '—';
-
 const MiscPage = () => {
-  const [counts, setCounts] = useState<Record<MiscTable, number>>({
-    type: 0,
-    unit: 0,
-  });
-  const [activeKey, setActiveKey] = useState<MiscTable | null>(null);
-  const [records, setRecords] = useState<MiscRecord[]>([]);
-  const [loading, setLoading] = useState(false);
+  const mounted = useMounted();
+
+  /** 两个字典都来自本地缓存，页面加载即用，不再请求数据库 */
+  const types = useDictStore((state) => state.types);
+  const units = useDictStore((state) => state.units);
+  const syncing = useDictStore((state) => state.syncing);
+  const ensureLoaded = useDictStore((state) => state.ensureLoaded);
+  const refresh = useDictStore((state) => state.refresh);
+  const createItem = useDictStore((state) => state.createItem);
+  const renameItem = useDictStore((state) => state.renameItem);
+  const removeItem = useDictStore((state) => state.removeItem);
+
+  const [activeKey, setActiveKey] = useState<'type' | 'unit' | null>(null);
+  const [typeUsage, setTypeUsage] = useState<Map<string, number>>(new Map());
   const [formVisible, setFormVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState<MiscRecordInput>(EMPTY_FORM);
+  const [name, setName] = useState('');
 
   const active = RESOURCES.find((item) => item.key === activeKey);
+  const counts = { type: types.length, unit: units.length };
+  const rows: DictItem[] = activeKey === 'type' ? types : units;
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const [types, units] = await Promise.all([
-          listRecords('type'),
-          listRecords('unit'),
-        ]);
-        if (!cancelled) {
-          setCounts({ type: types.length, unit: units.length });
-        }
-      } catch (error) {
-        if (!cancelled) {
-          Toast.error(error instanceof Error ? error.message : '加载数据失败');
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    void ensureLoaded().catch((error: unknown) => {
+      Toast.error(error instanceof Error ? error.message : '加载基础字典失败');
+    });
+  }, [ensureLoaded]);
 
-  const loadList = useCallback(async (key: MiscTable) => {
-    setLoading(true);
+  /** 只有打开分类抽屉时才统计一次各分类下的菜品数 */
+  const loadTypeUsage = useCallback(async () => {
     try {
-      const next = await listRecords(key);
-      setRecords(next);
-      setCounts((prev) => ({ ...prev, [key]: next.length }));
+      setTypeUsage(await countFoodsByType());
     } catch (error) {
-      Toast.error(error instanceof Error ? error.message : '加载数据失败');
-    } finally {
-      setLoading(false);
+      Toast.error(error instanceof Error ? error.message : '统计菜品数量失败');
     }
   }, []);
 
-  const openDrawer = (key: MiscTable) => {
+  const openDrawer = (key: 'type' | 'unit') => {
     setActiveKey(key);
-    setRecords([]);
-    void loadList(key);
+    setFormVisible(false);
+    if (key === 'type') void loadTypeUsage();
   };
 
-  const closeDrawer = () => {
-    setActiveKey(null);
-    setFormVisible(false);
+  const handleSync = async () => {
+    try {
+      await refresh();
+      if (activeKey === 'type') await loadTypeUsage();
+      Toast.success('已同步最新字典');
+    } catch (error) {
+      Toast.error(error instanceof Error ? error.message : '同步失败');
+    }
   };
 
   const openCreate = () => {
     setEditingId(null);
-    setForm(EMPTY_FORM);
+    setName('');
     setFormVisible(true);
   };
 
-  const openEdit = (record: MiscRecord) => {
+  const openEdit = (record: DictItem) => {
     setEditingId(record.id);
-    setForm({ name: record.name });
+    setName(record.name);
     setFormVisible(true);
   };
 
   const handleSubmit = async () => {
     if (!activeKey) return;
 
-    const name = form.name.trim();
-    if (!name) {
+    const trimmed = name.trim();
+    if (!trimmed) {
       Toast.warning(`请输入${active?.nameLabel ?? '名称'}`);
+      return;
+    }
+
+    const duplicated = rows.some(
+      (item) =>
+        item.id !== editingId &&
+        item.name.trim().toLowerCase() === trimmed.toLowerCase(),
+    );
+    if (duplicated) {
+      Toast.warning('名称已存在，请更换一个');
       return;
     }
 
     setSubmitting(true);
     try {
-      const duplicated = await isDuplicateName(
-        activeKey,
-        name,
-        editingId ?? undefined,
-      );
-      if (duplicated) {
-        Toast.warning('名称已存在，请更换一个');
-        return;
-      }
-
       if (editingId) {
-        await updateRecord(activeKey, editingId, { name });
+        await renameItem(activeKey, editingId, trimmed);
+        Toast.success('已保存修改');
       } else {
-        await createRecord(activeKey, { name });
+        await createItem(activeKey, trimmed);
+        Toast.success('已新增');
       }
-
       setFormVisible(false);
-      Toast.success(editingId ? '已保存修改' : '已新增');
-      await loadList(activeKey);
     } catch (error) {
       Toast.error(error instanceof Error ? error.message : '保存失败');
     } finally {
@@ -169,12 +150,20 @@ const MiscPage = () => {
     }
   };
 
-  const handleDelete = async (record: MiscRecord) => {
+  const handleDelete = async (record: DictItem) => {
     if (!activeKey) return;
+
+    if (activeKey === 'type') {
+      const used = typeUsage.get(record.id) ?? 0;
+      if (used > 0) {
+        Toast.warning(`「${record.name}」下还有 ${used} 道菜品，请先调整菜品分类`);
+        return;
+      }
+    }
+
     try {
-      await deleteRecord(activeKey, record.id);
+      await removeItem(activeKey, record.id);
       Toast.success('已删除');
-      await loadList(activeKey);
     } catch (error) {
       Toast.error(error instanceof Error ? error.message : '删除失败');
     }
@@ -188,19 +177,28 @@ const MiscPage = () => {
         <span className="font-medium text-slate-800">{value}</span>
       ),
     },
-    {
-      title: '创建时间',
-      dataIndex: 'created_at',
-      width: 180,
-      render: (value: string | undefined) => (
-        <span className="tabular-nums text-slate-400">{formatTime(value)}</span>
-      ),
-    },
+    ...(activeKey === 'type'
+      ? [
+          {
+            title: '引用',
+            dataIndex: 'id',
+            width: 110,
+            render: (value: string) => {
+              const used = typeUsage.get(value) ?? 0;
+              return (
+                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-500">
+                  {used} 道菜品
+                </span>
+              );
+            },
+          },
+        ]
+      : []),
     {
       title: '操作',
       dataIndex: 'id',
       width: 140,
-      render: (_value: unknown, record: MiscRecord) => (
+      render: (_value: unknown, record: DictItem) => (
         <Space>
           <Button
             theme="borderless"
@@ -211,7 +209,11 @@ const MiscPage = () => {
           </Button>
           <Popconfirm
             title={`确定删除「${record.name}」吗？`}
-            content="删除后不可恢复。"
+            content={
+              activeKey === 'type' && (typeUsage.get(record.id) ?? 0) > 0
+                ? `该分类下还有 ${typeUsage.get(record.id)} 道菜品，删除会失败。`
+                : '删除后不可恢复。'
+            }
             okText="删除"
             cancelText="取消"
             onConfirm={() => handleDelete(record)}
@@ -231,16 +233,26 @@ const MiscPage = () => {
 
   return (
     <div className="flex flex-col gap-6">
-      <header>
-        <Typography.Title
-          heading={3}
-          style={{ marginBottom: 0, fontSize: 22, letterSpacing: '-0.01em' }}
-        >
-          杂项管理
-        </Typography.Title>
-        <div className="mt-1.5 text-[13px] text-slate-500">
-          集中维护菜品分类、原料单位等基础字典，点击卡片进入管理。
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <Typography.Title
+            heading={3}
+            style={{ marginBottom: 0, fontSize: 22, letterSpacing: '-0.01em' }}
+          >
+            杂项管理
+          </Typography.Title>
+          <div className="mt-1.5 text-[13px] text-slate-500">
+            基础字典缓存在本地，每 30 分钟自动从云端同步一次。
+          </div>
         </div>
+        <Button
+          theme="light"
+          loading={syncing}
+          style={{ height: 38, borderRadius: 14, paddingInline: 16 }}
+          onClick={handleSync}
+        >
+          立即同步
+        </Button>
       </header>
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
@@ -266,7 +278,7 @@ const MiscPage = () => {
             </span>
             <span className="mt-auto flex w-full items-center justify-between pt-2">
               <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-500">
-                共 {counts[resource.key]} 条
+                共 {mounted ? counts[resource.key] : '—'} 条
               </span>
               <span className="text-xs font-medium text-amber-600 opacity-0 transition-opacity duration-200 group-hover:opacity-100">
                 进入管理 →
@@ -279,7 +291,7 @@ const MiscPage = () => {
       <SideSheet
         title={active?.title ?? ''}
         visible={!!activeKey}
-        onCancel={closeDrawer}
+        onCancel={() => setActiveKey(null)}
         placement="right"
         width={640}
         maskClosable
@@ -309,10 +321,9 @@ const MiscPage = () => {
             <div className="overflow-hidden rounded-2xl border border-solid border-slate-200/80 bg-white p-1.5">
               <Table
                 columns={columns}
-                dataSource={records}
+                dataSource={rows}
                 rowKey="id"
                 size="small"
-                loading={loading}
                 pagination={false}
                 empty="暂无数据，点击右上角新增"
               />
@@ -342,9 +353,10 @@ const MiscPage = () => {
           </label>
           <Input
             id="misc-name"
-            value={form.name}
+            value={name}
             placeholder={active?.namePlaceholder}
-            onChange={(value) => setForm({ name: value })}
+            onChange={setName}
+            onEnterPress={handleSubmit}
           />
         </div>
       </Modal>

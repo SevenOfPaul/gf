@@ -22,7 +22,12 @@ import {
   type FoodInput,
   type FoodRecord,
 } from '../../lib/foodApi';
-import { listRecords, type MiscRecord } from '../../lib/miscApi';
+import {
+  DEFAULT_PAGE_SIZE,
+  PAGE_SIZE_OPTIONS,
+} from '../../lib/pagination';
+import { useDebounced } from '../../lib/hooks';
+import { useDictStore } from '../../store/dictStore';
 import {
   createBom,
   deleteBom,
@@ -48,10 +53,19 @@ const formatTime = (value?: string) =>
   value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '—';
 
 const DishPage = () => {
+  /** 分类 / 单位从本地缓存读取，进页面不再发请求 */
+  const types = useDictStore((state) => state.types);
+  const units = useDictStore((state) => state.units);
+  const ensureLoaded = useDictStore((state) => state.ensureLoaded);
+
   const [records, setRecords] = useState<FoodRecord[]>([]);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [total, setTotal] = useState(0);
+  const [keyword, setKeyword] = useState('');
+  const [activeType, setActiveType] = useState<string | null>(null);
+  const debouncedKeyword = useDebounced(keyword, 300);
   const [picUrls, setPicUrls] = useState<Map<string, string>>(new Map());
-  const [types, setTypes] = useState<MiscRecord[]>([]);
-  const [units, setUnits] = useState<MiscRecord[]>([]);
   const [raws, setRaws] = useState<RawRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [formVisible, setFormVisible] = useState(false);
@@ -66,14 +80,20 @@ const DishPage = () => {
   const typeNameOf = useMemo(() => {
     const map = new Map<string, string>();
     types.forEach((item) => map.set(item.id, item.name));
-    return (id: string | null) => (id ? (map.get(id) ?? '—') : '—');
+    return (id: string | null) => (id ? (map.get(id) ?? '未分类') : '未分类');
   }, [types]);
 
   const loadList = useCallback(async () => {
     setLoading(true);
     try {
-      const rows = await listFoods();
+      const { rows, total: count } = await listFoods({
+        page,
+        pageSize,
+        search: debouncedKeyword,
+        type: activeType,
+      });
       setRecords(rows);
+      setTotal(count);
 
       const ids = rows
         .map((row) => row.pic)
@@ -84,28 +104,24 @@ const DishPage = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [page, pageSize, debouncedKeyword, activeType]);
 
   useEffect(() => {
     void loadList();
-    listRecords('type')
-      .then(setTypes)
-      .catch((error: unknown) => {
-        Toast.error(
-          error instanceof Error ? error.message : '加载菜品分类失败',
-        );
-      });
-    listRecords('unit')
-      .then(setUnits)
-      .catch((error: unknown) => {
-        Toast.error(error instanceof Error ? error.message : '加载单位失败');
-      });
+  }, [loadList]);
+
+  useEffect(() => {
+    void ensureLoaded().catch((error: unknown) => {
+      Toast.error(
+        error instanceof Error ? error.message : '加载菜品分类失败',
+      );
+    });
     listRaws()
       .then(setRaws)
       .catch((error: unknown) => {
         Toast.error(error instanceof Error ? error.message : '加载原料失败');
       });
-  }, [loadList]);
+  }, [ensureLoaded]);
 
   const typeOptions = useMemo(
     () => types.map((item) => ({ label: item.name, value: item.id })),
@@ -224,7 +240,12 @@ const DishPage = () => {
 
       setFormVisible(false);
       Toast.success(editingId ? '已保存修改' : '已新增菜品');
-      await loadList();
+      // 列表按创建时间倒序，新增的记录落在第 1 页
+      if (!editingId && page !== 1) {
+        setPage(1);
+      } else {
+        await loadList();
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : '';
       Toast.error(
@@ -241,7 +262,12 @@ const DishPage = () => {
     try {
       await deleteFood(record.id);
       Toast.success('已删除');
-      await loadList();
+      // 删完当前页最后一条时回退一页，避免停在空页
+      if (records.length === 1 && page > 1) {
+        setPage(page - 1);
+      } else {
+        await loadList();
+      }
     } catch (error) {
       Toast.error(error instanceof Error ? error.message : '删除失败');
     }
@@ -345,6 +371,31 @@ const DishPage = () => {
     },
   ];
 
+  const searchIcon = (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      className="text-slate-400"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.2-3.2" />
+    </svg>
+  );
+
+  /** 分类下拉：空字符串代表「全部分类」 */
+  const filterTypeOptions = useMemo(
+    () => [
+      { label: '全部分类', value: '' },
+      ...types.map((item) => ({ label: item.name, value: item.id })),
+    ],
+    [types],
+  );
+
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -356,17 +407,42 @@ const DishPage = () => {
             菜品管理
           </Typography.Title>
           <div className="mt-1.5 text-[13px] text-slate-500">
-            共 {records.length} 道菜品，新增时可直接录入原料构成。
+            {debouncedKeyword || activeType
+              ? `筛选到 ${total} 道菜品`
+              : `共 ${total} 道菜品，新增时可直接录入原料构成。`}
           </div>
         </div>
-        <Button
-          theme="solid"
-          type="primary"
-          style={{ height: 38, borderRadius: 14, paddingInline: 18 }}
-          onClick={openCreate}
-        >
-          新增菜品
-        </Button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Select
+            value={activeType ?? ''}
+            optionList={filterTypeOptions}
+            filter
+            style={{ width: 168, height: 38 }}
+            onChange={(value) => {
+              setActiveType(value ? String(value) : null);
+              setPage(1);
+            }}
+          />
+          <Input
+            showClear
+            value={keyword}
+            placeholder="搜索菜品名称或备注"
+            prefix={searchIcon}
+            style={{ width: 264, height: 38, borderRadius: 14 }}
+            onChange={(value) => {
+              setKeyword(value);
+              setPage(1);
+            }}
+          />
+          <Button
+            theme="solid"
+            type="primary"
+            style={{ height: 38, borderRadius: 14, paddingInline: 18 }}
+            onClick={openCreate}
+          >
+            新增菜品
+          </Button>
+        </div>
       </header>
 
       <section className="overflow-hidden rounded-3xl border border-solid border-slate-200/80 bg-white p-2 shadow-sm shadow-slate-200/60">
@@ -376,8 +452,23 @@ const DishPage = () => {
           rowKey="id"
           size="middle"
           loading={loading}
-          pagination={false}
-          empty="暂无菜品，点击右上角新增"
+          pagination={{
+            currentPage: page,
+            pageSize,
+            total,
+            showSizeChanger: true,
+            pageSizeOpts: PAGE_SIZE_OPTIONS,
+            onPageChange: (nextPage: number) => setPage(nextPage),
+            onPageSizeChange: (nextSize: number) => {
+              setPageSize(nextSize);
+              setPage(1);
+            },
+          }}
+          empty={
+            debouncedKeyword || activeType
+              ? '没有符合条件的菜品，试试换个关键字或分类'
+              : '暂无菜品，点击右上角新增'
+          }
         />
       </section>
 
