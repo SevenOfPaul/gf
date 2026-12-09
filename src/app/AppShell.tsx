@@ -53,6 +53,16 @@ const NAV_ENTRIES: NavEntry[] = [
     ),
   },
   {
+    itemKey: '/record',
+    text: '就餐记录',
+    icon: (
+      <svg {...iconProps}>
+        <path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z" />
+        <path d="M8 9h8M8 13h8M8 17h4" />
+      </svg>
+    ),
+  },
+  {
     itemKey: '/misc',
     text: '杂项管理',
     icon: (
@@ -71,6 +81,7 @@ const AppShell = ({ children }: { children: ReactNode }) => {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const startAutoSync = useDictStore((state) => state.startAutoSync);
+  const ensureLoaded = useDictStore((state) => state.ensureLoaded);
 
   useEffect(() => {
     const query = window.matchMedia('(max-width: 900px)');
@@ -80,7 +91,12 @@ const AppShell = ({ children }: { children: ReactNode }) => {
     return () => query.removeEventListener('change', apply);
   }, []);
 
-  /** 分类 / 单位每半小时自动从云端拉一次 */
+  /** 字典（分类 / 单位 / 餐时）：过期才拉，缓存新鲜时 0 请求 */
+  useEffect(() => {
+    void ensureLoaded().catch(() => undefined);
+  }, [ensureLoaded]);
+
+  /** 分类 / 单位 / 餐时每半小时自动从云端拉一次 */
   useEffect(() => startAutoSync(), [startAutoSync]);
 
   const sidebarWidth = collapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_WIDTH;

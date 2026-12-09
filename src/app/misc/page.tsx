@@ -14,10 +14,14 @@ import {
 } from '@douyinfe/semi-ui';
 import { countFoodsByType } from '../../lib/foodApi';
 import { useMounted } from '../../lib/hooks';
-import { useDictStore, type DictItem } from '../../store/dictStore';
+import {
+  useDictStore,
+  type DictItem,
+  type DictKind,
+} from '../../store/dictStore';
 
 interface ResourceConfig {
-  key: 'type' | 'unit';
+  key: DictKind;
   title: string;
   badge: string;
   description: string;
@@ -45,14 +49,24 @@ const RESOURCES: ResourceConfig[] = [
     namePlaceholder: '例如：千克',
     accent: '#0ea5e9',
   },
+  {
+    key: 'lanuch_time',
+    title: '餐时管理',
+    badge: '时',
+    description: '维护就餐时段（早饭 / 中饭 / 晚饭…），就餐记录按此归类。',
+    nameLabel: '餐时名称',
+    namePlaceholder: '例如：早饭',
+    accent: '#8b5cf6',
+  },
 ];
 
 const MiscPage = () => {
   const mounted = useMounted();
 
-  /** 两个字典都来自本地缓存，页面加载即用，不再请求数据库 */
+  /** 三个字典都来自本地缓存，页面加载即用，不再请求数据库 */
   const types = useDictStore((state) => state.types);
   const units = useDictStore((state) => state.units);
+  const lanuchTimes = useDictStore((state) => state.lanuchTimes);
   const syncing = useDictStore((state) => state.syncing);
   const ensureLoaded = useDictStore((state) => state.ensureLoaded);
   const refresh = useDictStore((state) => state.refresh);
@@ -60,7 +74,7 @@ const MiscPage = () => {
   const renameItem = useDictStore((state) => state.renameItem);
   const removeItem = useDictStore((state) => state.removeItem);
 
-  const [activeKey, setActiveKey] = useState<'type' | 'unit' | null>(null);
+  const [activeKey, setActiveKey] = useState<DictKind | null>(null);
   const [typeUsage, setTypeUsage] = useState<Map<string, number>>(new Map());
   const [formVisible, setFormVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -68,8 +82,19 @@ const MiscPage = () => {
   const [name, setName] = useState('');
 
   const active = RESOURCES.find((item) => item.key === activeKey);
-  const counts = { type: types.length, unit: units.length };
-  const rows: DictItem[] = activeKey === 'type' ? types : units;
+  const counts: Record<DictKind, number> = {
+    type: types.length,
+    unit: units.length,
+    lanuch_time: lanuchTimes.length,
+  };
+  const rows: DictItem[] =
+    activeKey === 'type'
+      ? types
+      : activeKey === 'unit'
+        ? units
+        : activeKey === 'lanuch_time'
+          ? lanuchTimes
+          : [];
 
   useEffect(() => {
     void ensureLoaded().catch((error: unknown) => {
@@ -86,7 +111,7 @@ const MiscPage = () => {
     }
   }, []);
 
-  const openDrawer = (key: 'type' | 'unit') => {
+  const openDrawer = (key: DictKind) => {
     setActiveKey(key);
     setFormVisible(false);
     if (key === 'type') void loadTypeUsage();
@@ -245,14 +270,6 @@ const MiscPage = () => {
             基础字典缓存在本地，每 30 分钟自动从云端同步一次。
           </div>
         </div>
-        <Button
-          theme="light"
-          loading={syncing}
-          style={{ height: 38, borderRadius: 14, paddingInline: 16 }}
-          onClick={handleSync}
-        >
-          立即同步
-        </Button>
       </header>
 
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">

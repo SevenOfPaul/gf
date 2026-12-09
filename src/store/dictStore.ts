@@ -9,6 +9,7 @@ import {
   updateRecord,
   type MiscTable,
 } from '../lib/miscApi';
+import { listLanuchTimes } from '../lib/recordApi';
 
 /** 字典项：只保留 UI 需要的字段 */
 export interface DictItem {
@@ -24,6 +25,8 @@ interface DictState {
   types: DictItem[];
   /** 原料单位缓存 */
   units: DictItem[];
+  /** 餐时缓存（lanuch_time 表），保持录入顺序，不按名称排序 */
+  lanuchTimes: DictItem[];
   /** 为 true 时表示正在和远端同步 */
   syncing: boolean;
   /** 上次成功同步的时间戳（毫秒） */
@@ -60,6 +63,7 @@ export const useDictStore = create<DictState>()(
     (set, get) => ({
       types: [],
       units: [],
+      lanuchTimes: [],
       syncing: false,
       lastSyncAt: null,
 
@@ -69,16 +73,43 @@ export const useDictStore = create<DictState>()(
         set({ syncing: true });
         inflight = (async () => {
           try {
-            const [types, units] = await Promise.all([
+            // 三张字典表互不依赖，用 allSettled：某一张没权限也不会拖垮其它两张
+            const results = await Promise.allSettled([
               listRecords('type'),
               listRecords('unit'),
+              listLanuchTimes(),
             ]);
-            set({
-              types: toItems(types),
-              units: toItems(units),
+            const [typeRes, unitRes, ltRes] = results;
+            const failed = results.filter(
+              (item) => item.status === 'rejected',
+            ).length;
+            if (failed === results.length) {
+              const reason = (typeRes as PromiseRejectedResult).reason;
+              throw reason instanceof Error
+                ? reason
+                : new Error('字典同步失败');
+            }
+
+            set((state) => ({
+              types:
+                typeRes.status === 'fulfilled'
+                  ? toItems(typeRes.value)
+                  : state.types,
+              units:
+                unitRes.status === 'fulfilled'
+                  ? toItems(unitRes.value)
+                  : state.units,
+              // 餐时保留数据库顺序（早饭→中饭→晚饭→夜宵），不排序
+              lanuchTimes:
+                ltRes.status === 'fulfilled'
+                  ? ltRes.value.map((item) => ({
+                      id: item.id,
+                      name: item.name,
+                    }))
+                  : state.lanuchTimes,
               syncing: false,
               lastSyncAt: Date.now(),
-            });
+            }));
           } catch (error) {
             set({ syncing: false });
             throw error;
@@ -92,14 +123,23 @@ export const useDictStore = create<DictState>()(
 
       ensureLoaded: async () => {
         const last = get().lastSyncAt;
-        const stale = !last || Date.now() - last >= DICT_SYNC_INTERVAL;
-        if (!stale || get().syncing) return;
+        const expired = !last || Date.now() - last >= DICT_SYNC_INTERVAL;
+        // 缓存里缺少某一类字典（比如早期版本只存了分类/单位）时也强制拉一次
+        const missing =
+          get().types.length === 0 ||
+          get().units.length === 0 ||
+          get().lanuchTimes.length === 0;
+        if (!(expired || missing) || get().syncing) return;
 
         try {
           await get().refresh();
         } catch (error) {
           // 本地有缓存时静默降级，不打断页面
-          if (get().types.length === 0 && get().units.length === 0) throw error;
+          const cached =
+            get().types.length > 0 ||
+            get().units.length > 0 ||
+            get().lanuchTimes.length > 0;
+          if (!cached) throw error;
         }
       },
 
@@ -119,36 +159,46 @@ export const useDictStore = create<DictState>()(
       createItem: async (kind, name) => {
         const created = await createRecord(kind, { name: name.trim() });
         const item: DictItem = { id: created.id, name: created.name };
-        set((state) =>
-          kind === 'type'
+        set((state) => {
+          if (kind === 'lanuch_time') {
+            // 餐时按录入顺序追加，不按名称排序（早/中/晚/夜宵是人为顺序）
+            return { lanuchTimes: [...state.lanuchTimes, item] };
+          }
+          return kind === 'type'
             ? { types: sortByName([...state.types, item]) }
-            : { units: sortByName([...state.units, item]) },
-        );
+            : { units: sortByName([...state.units, item]) };
+        });
         return item;
       },
 
       renameItem: async (kind, id, name) => {
         const updated = await updateRecord(kind, id, { name: name.trim() });
-        const patch = (items: DictItem[]) =>
-          sortByName(
-            items.map((item) =>
-              item.id === id ? { ...item, name: updated.name } : item,
-            ),
+        const rename = (items: DictItem[]) =>
+          items.map((item) =>
+            item.id === id ? { ...item, name: updated.name } : item,
           );
-        set((state) =>
-          kind === 'type'
-            ? { types: patch(state.types) }
-            : { units: patch(state.units) },
-        );
+        set((state) => {
+          if (kind === 'lanuch_time') {
+            return { lanuchTimes: rename(state.lanuchTimes) };
+          }
+          return kind === 'type'
+            ? { types: sortByName(rename(state.types)) }
+            : { units: sortByName(rename(state.units)) };
+        });
       },
 
       removeItem: async (kind, id) => {
         await deleteRecord(kind, id);
-        set((state) =>
-          kind === 'type'
-            ? { types: state.types.filter((item) => item.id !== id) }
-            : { units: state.units.filter((item) => item.id !== id) },
-        );
+        const drop = (items: DictItem[]) =>
+          items.filter((item) => item.id !== id);
+        set((state) => {
+          if (kind === 'lanuch_time') {
+            return { lanuchTimes: drop(state.lanuchTimes) };
+          }
+          return kind === 'type'
+            ? { types: drop(state.types) }
+            : { units: drop(state.units) };
+        });
       },
     }),
     {

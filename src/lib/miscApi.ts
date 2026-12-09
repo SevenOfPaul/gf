@@ -1,7 +1,7 @@
 import { createClient } from './supabase/client';
 
 /** 杂项管理涉及的数据表 */
-export type MiscTable = 'type' | 'unit';
+export type MiscTable = 'type' | 'unit' | 'lanuch_time';
 
 /** 数据库实际结构：id / name / created_at / updated_at */
 export interface MiscRecord {
