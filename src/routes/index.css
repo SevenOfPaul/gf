@@ -1,0 +1,16 @@
+@layer theme, base, components, utilities;
+
+/* Tailwind v4 写法：只引入主题变量与工具类，不引入 preflight，
+   避免重置样式影响 Semi UI 组件 */
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+/* 不用 preflight 时补上最小基线，保证中文与控件字体一致 */
+body {
+  margin: 0;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}

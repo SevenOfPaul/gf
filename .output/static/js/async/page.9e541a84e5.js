@@ -1,0 +1,1 @@
+"use strict";(globalThis.rspackChunkgf=globalThis.rspackChunkgf||[]).push([[3],{ih(s,a,h){h.r(a);var l=h("A8"),r=h("ts");a.default=()=>(0,l.jsx)(r.C5,{to:"/dish",replace:!0})}}]);
