@@ -1,5 +1,8 @@
 'use client';
 
+// 必须最先执行：给 Semi UI 注入 React 19 的 createRoot
+import '../lib/semi-react19';
+
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
