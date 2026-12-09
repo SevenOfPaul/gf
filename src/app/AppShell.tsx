@@ -105,7 +105,7 @@ const AppShell = ({ children }: { children: ReactNode }) => {
             text: (
               <span className="flex min-w-0 flex-col leading-tight">
                 <span className="whitespace-nowrap text-[13.5px] font-semibold text-slate-900">
-                  餐饮管理后台
+                  干饭后台
                 </span>
                 <span className="whitespace-nowrap text-[10.5px] uppercase tracking-[0.08em] text-slate-400">
                   Management
@@ -115,7 +115,7 @@ const AppShell = ({ children }: { children: ReactNode }) => {
           }}
           footer={
             <div className="whitespace-nowrap text-[11.5px] text-slate-400">
-              数据源：Supabase
+              数据源：PP之家
             </div>
           }
         />

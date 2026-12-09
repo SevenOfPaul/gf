@@ -1,4 +1,16 @@
+# pnpm 设置（pnpm 10+ 起，配置从 package.json 迁移到这里）
+# 作用：在 CI / EdgeOne 等非交互环境里，不需要 `pnpm approve-builds` 也能装完
+
+# pnpm 12+ 的写法：显式声明允许执行 postinstall 的依赖
 allowBuilds:
-  '@parcel/watcher': set this to true or false
-  '@swc/core': set this to true or false
-  core-js: set this to true or false
+  '@parcel/watcher': true
+  '@tailwindcss/oxide': true
+  esbuild: true
+  sharp: true
+
+# pnpm 10 / 11 的写法（新版会忽略这一段，保留用于跨版本兼容）
+onlyBuiltDependencies:
+  - '@parcel/watcher'
+  - '@tailwindcss/oxide'
+  - esbuild
+  - sharp

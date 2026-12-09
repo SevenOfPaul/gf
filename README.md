@@ -1,4 +1,4 @@
-# 餐饮管理后台
+# 干饭后台
 
 Next.js 16（App Router）+ React 19 + Semi UI + Tailwind CSS v4 + Supabase。
 
